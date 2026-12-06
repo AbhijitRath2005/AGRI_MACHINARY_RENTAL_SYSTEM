@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, useNavigate, useLocation } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import ErrorMessage from '../components/ErrorMessage';
 import { UserPlus } from 'lucide-react';
@@ -17,6 +17,8 @@ const Register = () => {
     const [loading, setLoading] = useState(false);
     const { register } = useAuth();
     const navigate = useNavigate();
+    const location = useLocation();
+    const from = location.state?.from;
 
     const handleSubmit = async (e) => {
         e.preventDefault();
@@ -26,7 +28,14 @@ const Register = () => {
         const result = await register(formData);
 
         if (result.success) {
-            navigate('/');
+            const role = result.user?.role || formData.role;
+            if (from && role === 'farmer') {
+                navigate(from, { replace: true });
+            } else if (role === 'owner') {
+                navigate('/owner/dashboard');
+            } else {
+                navigate('/dashboard');
+            }
         } else {
             setError(result.message);
         }
@@ -106,10 +115,11 @@ const Register = () => {
 
                             <div>
                                 <label className="block text-sm font-medium text-gray-700 mb-2">
-                                    Phone Number
+                                    Phone Number *
                                 </label>
                                 <input
                                     type="tel"
+                                    required
                                     value={formData.phone}
                                     onChange={(e) => setFormData({ ...formData, phone: e.target.value })}
                                     className="input"
@@ -119,10 +129,11 @@ const Register = () => {
 
                             <div>
                                 <label className="block text-sm font-medium text-gray-700 mb-2">
-                                    Address
+                                    Address *
                                 </label>
                                 <input
                                     type="text"
+                                    required
                                     value={formData.address}
                                     onChange={(e) => setFormData({ ...formData, address: e.target.value })}
                                     className="input"
@@ -142,7 +153,7 @@ const Register = () => {
 
                     <p className="mt-6 text-center text-sm text-gray-600">
                         Already have an account?{' '}
-                        <Link to="/login" className="text-primary-600 hover:text-primary-700 font-medium">
+                        <Link to="/login" state={{ from }} className="text-primary-600 hover:text-primary-700 font-medium">
                             Login here
                         </Link>
                     </p>

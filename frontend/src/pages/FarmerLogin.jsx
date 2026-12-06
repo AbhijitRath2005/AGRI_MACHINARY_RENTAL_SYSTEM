@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, useNavigate, useLocation } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import toast from 'react-hot-toast';
 import { Leaf, Mail, Lock, Eye, EyeOff, Tractor } from 'lucide-react';
@@ -10,6 +10,8 @@ const FarmerLogin = () => {
     const [loading, setLoading] = useState(false);
     const { login } = useAuth();
     const navigate = useNavigate();
+    const location = useLocation();
+    const from = location.state?.from;
 
     const handleChange = (e) => {
         setFormData({ ...formData, [e.target.name]: e.target.value });
@@ -28,7 +30,7 @@ const FarmerLogin = () => {
                     window.location.reload();
                 } else {
                     toast.success('Welcome back, Farmer!');
-                    navigate('/dashboard');
+                    navigate(from || '/dashboard', { replace: true });
                 }
             } else {
                 toast.error(result.message || 'Invalid credentials');
@@ -110,7 +112,7 @@ const FarmerLogin = () => {
                     <div className="mt-6 text-center space-y-3">
                         <p className="text-green-200 text-sm">
                             Don't have an account?{' '}
-                            <Link to="/farmer-register" className="text-yellow-400 hover:text-yellow-300 font-medium transition">
+                            <Link to="/farmer-register" state={{ from }} className="text-yellow-400 hover:text-yellow-300 font-medium transition">
                                 Register here
                             </Link>
                         </p>

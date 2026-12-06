@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, useNavigate, useLocation } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import ErrorMessage from '../components/ErrorMessage';
 import { Leaf, UserPlus, Tractor } from 'lucide-react';
@@ -16,6 +16,8 @@ const FarmerRegister = () => {
     const [loading, setLoading] = useState(false);
     const { register } = useAuth();
     const navigate = useNavigate();
+    const location = useLocation();
+    const from = location.state?.from;
 
     const validateEmail = (email) => /^[a-zA-Z0-9._%+\-]+@[a-zA-Z0-9.\-]+\.[a-zA-Z]{2,}$/.test(email);
 
@@ -39,7 +41,7 @@ const FarmerRegister = () => {
         const result = await register({ ...formData, role: 'farmer' });
 
         if (result.success) {
-            navigate('/dashboard');
+            navigate(from || '/dashboard', { replace: true });
         } else {
             setError(result.message);
         }
@@ -136,7 +138,7 @@ const FarmerRegister = () => {
 
                     <p className="mt-6 text-center text-sm text-gray-600">
                         Already have an account?{' '}
-                        <Link to="/farmer-login" className="text-green-600 hover:text-green-700 font-medium">
+                        <Link to="/farmer-login" state={{ from }} className="text-green-600 hover:text-green-700 font-medium">
                             Login here
                         </Link>
                     </p>

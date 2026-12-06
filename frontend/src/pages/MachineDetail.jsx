@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react';
-import { useParams, useNavigate } from 'react-router-dom';
+import { useParams, useNavigate, useLocation, Link } from 'react-router-dom';
 import { getMachineById } from '../services/machineService';
 import { createBooking } from '../services/bookingService';
 import { useAuth } from '../context/AuthContext';
@@ -8,19 +8,33 @@ import ErrorMessage from '../components/ErrorMessage';
 import UpiPaymentModal from '../components/UpiPaymentModal';
 import DatePicker from 'react-datepicker';
 import 'react-datepicker/dist/react-datepicker.css';
+import toast from 'react-hot-toast';
 import { Calendar, IndianRupee, MapPin, Settings, CheckCircle } from 'lucide-react';
 
 const MachineDetail = () => {
     const { id } = useParams();
     const navigate = useNavigate();
+    const location = useLocation();
     const { isAuthenticated, user } = useAuth();
+    const draftKey = `bookingDraft_${id}`;
     const [machine, setMachine] = useState(null);
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState('');
-    const [bookingData, setBookingData] = useState({
-        startDate: null,
-        endDate: null,
-        notes: ''
+    const [bookingData, setBookingData] = useState(() => {
+        try {
+            const saved = sessionStorage.getItem(`bookingDraft_${id}`);
+            if (saved) {
+                const parsed = JSON.parse(saved);
+                return {
+                    startDate: parsed.startDate ? new Date(parsed.startDate) : null,
+                    endDate: parsed.endDate ? new Date(parsed.endDate) : null,
+                    notes: parsed.notes || ''
+                };
+            }
+        } catch {
+            // Ignore malformed draft
+        }
+        return { startDate: null, endDate: null, notes: '' };
     });
     const [totalAmount, setTotalAmount] = useState(0);
     const [bookingLoading, setBookingLoading] = useState(false);
@@ -35,7 +49,9 @@ const MachineDetail = () => {
     useEffect(() => {
         if (bookingData.startDate && bookingData.endDate && machine) {
             const days = Math.ceil((bookingData.endDate - bookingData.startDate) / (1000 * 60 * 60 * 24));
-            setTotalAmount(days * machine.pricePerDay);
+            setTotalAmount(days > 0 ? days * machine.pricePerDay : 0);
+        } else {
+            setTotalAmount(0);
         }
     }, [bookingData.startDate, bookingData.endDate, machine]);
 
@@ -50,10 +66,40 @@ const MachineDetail = () => {
         }
     };
 
+    const getPostBookingPath = () => {
+        if (user?.role === 'owner') return '/owner/dashboard';
+        if (user?.role === 'admin') return '/admin/dashboard';
+        return '/dashboard';
+    };
+
     const handleBooking = async (e) => {
         e.preventDefault();
+        setError('');
+
         if (!isAuthenticated) {
-            navigate('/login');
+            try {
+                sessionStorage.setItem(draftKey, JSON.stringify({
+                    startDate: bookingData.startDate ? bookingData.startDate.toISOString() : null,
+                    endDate: bookingData.endDate ? bookingData.endDate.toISOString() : null,
+                    notes: bookingData.notes || ''
+                }));
+            } catch {
+                // Ignore storage errors
+            }
+            toast('Please login as a farmer to complete your booking');
+            navigate('/login', { state: { from: location.pathname } });
+            return;
+        }
+
+        if (user?.role !== 'farmer') {
+            const msg = 'Only farmer accounts can book machinery. Please login with a farmer account.';
+            setError(msg);
+            toast.error(msg);
+            return;
+        }
+
+        if (!bookingData.startDate || !bookingData.endDate || bookingData.endDate <= bookingData.startDate) {
+            setError('End date must be after start date');
             return;
         }
 
@@ -65,6 +111,7 @@ const MachineDetail = () => {
                 endDate: bookingData.endDate,
                 notes: bookingData.notes
             });
+            sessionStorage.removeItem(draftKey);
             // Show payment modal instead of alert
             setCreatedBooking(res.data.data);
             setShowPayment(true);
@@ -78,7 +125,7 @@ const MachineDetail = () => {
     const handlePaymentSuccess = () => {
         setShowPayment(false);
         setBookingSuccess(true);
-        setTimeout(() => navigate('/dashboard'), 3500);
+        setTimeout(() => navigate(getPostBookingPath()), 3500);
     };
 
     if (loading) return <div className="py-12"><LoadingSpinner /></div>;
@@ -143,6 +190,20 @@ const MachineDetail = () => {
                         ) : machine.status === 'available' && (
                             <div className="card p-6">
                                 <h3 className="text-xl font-semibold mb-4">Book This Machine</h3>
+                                {!isAuthenticated && (
+                                    <div className="mb-4 rounded-lg bg-amber-50 border border-amber-200 p-3 text-sm text-amber-800">
+                                        Please{' '}
+                                        <Link to="/login" state={{ from: location.pathname }} className="font-semibold underline">
+                                            login as a farmer
+                                        </Link>{' '}
+                                        to complete booking &amp; UPI payment. Your selected dates will be saved.
+                                    </div>
+                                )}
+                                {isAuthenticated && user?.role !== 'farmer' && (
+                                    <div className="mb-4 rounded-lg bg-blue-50 border border-blue-200 p-3 text-sm text-blue-800">
+                                        You are logged in as <strong>{user?.role}</strong>. Please login with a farmer account to book machinery.
+                                    </div>
+                                )}
                                 <ErrorMessage message={error} />
                                 <form onSubmit={handleBooking} className="space-y-4 mt-4">
                                     <div>
@@ -206,7 +267,7 @@ const MachineDetail = () => {
                     onSuccess={handlePaymentSuccess}
                     onClose={() => {
                         setShowPayment(false);
-                        navigate('/dashboard');
+                        navigate(getPostBookingPath());
                     }}
                 />
             )}

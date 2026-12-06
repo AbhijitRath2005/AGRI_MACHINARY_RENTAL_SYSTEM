@@ -76,7 +76,7 @@ export const AuthProvider = ({ children }) => {
             localStorage.setItem('token', token);
             localStorage.setItem('user', JSON.stringify(user));
 
-            return { success: true };
+            return { success: true, user };
         } catch (error) {
             console.error('❌ Registration failed:', error);
 

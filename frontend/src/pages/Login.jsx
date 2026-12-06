@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, useNavigate, useLocation } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import ErrorMessage from '../components/ErrorMessage';
 import { LogIn } from 'lucide-react';
@@ -10,6 +10,8 @@ const Login = () => {
     const [loading, setLoading] = useState(false);
     const { login } = useAuth();
     const navigate = useNavigate();
+    const location = useLocation();
+    const from = location.state?.from;
 
     const handleSubmit = async (e) => {
         e.preventDefault();
@@ -19,6 +21,11 @@ const Login = () => {
         const result = await login(formData.email, formData.password);
 
         if (result.success) {
+            if (from && result.user.role === 'farmer') {
+                navigate(from, { replace: true });
+                setLoading(false);
+                return;
+            }
             // Redirect based on role
             switch (result.user.role) {
                 case 'admin':
@@ -91,7 +98,7 @@ const Login = () => {
 
                     <p className="mt-6 text-center text-sm text-gray-600">
                         Don't have an account?{' '}
-                        <Link to="/register" className="text-primary-600 hover:text-primary-700 font-medium">
+                        <Link to="/register" state={{ from }} className="text-primary-600 hover:text-primary-700 font-medium">
                             Register here
                         </Link>
                     </p>
