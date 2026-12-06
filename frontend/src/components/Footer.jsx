@@ -30,18 +30,18 @@ const Footer = () => {
                             </li>
                             <li className="flex items-center space-x-2">
                                 <Phone className="h-4 w-4" />
-                                <span>+91 98765 43210</span>
+                                <span>+91 7205389498</span>
                             </li>
                             <li className="flex items-center space-x-2">
                                 <MapPin className="h-4 w-4" />
-                                <span>Mumbai, Maharashtra</span>
+                                <span>odisha</span>
                             </li>
                         </ul>
                     </div>
                 </div>
 
                 <div className="border-t border-gray-800 mt-8 pt-8 text-center text-sm text-gray-400">
-                    <p>&copy; 2024 AgriRental. All rights reserved.</p>
+                    <p>&copy; 2026 AgriRental. All rights reserved.</p>
                 </div>
             </div>
         </footer>
