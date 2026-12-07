@@ -1,5 +1,6 @@
 import { useState, useRef, useEffect } from 'react';
 import { MessageCircle, X, Send, Bot, User, Loader2, Tractor } from 'lucide-react';
+import { getAgriBotFallbackReply } from '../utils/agriBotFallback';
 
 // Agriculture-focused system prompt for Gemini
 const SYSTEM_PROMPT = `You are AgriBot, a friendly and knowledgeable AI assistant for AgriRental — an agricultural machinery rental platform in India. Your role is to help farmers with:
@@ -22,6 +23,20 @@ const suggestedQuestions = [
     "Tips for pest control in cotton fields?",
 ];
 
+const CANDIDATE_MODELS = [
+    'gemini-flash-latest',
+    'gemini-3.8-flash',
+    'gemini-3.5-flash',
+    'gemini-3.5-flash-lite',
+    'gemini-2.5-flash'
+];
+
+const isValidApiKey = (key) => {
+    if (!key || typeof key !== 'string') return false;
+    const trimmed = key.trim();
+    return trimmed.length > 10 && !trimmed.startsWith('your_');
+};
+
 const Chatbot = () => {
     const [isOpen, setIsOpen] = useState(false);
     const [messages, setMessages] = useState([
@@ -36,6 +51,7 @@ const Chatbot = () => {
     const [showSuggestions, setShowSuggestions] = useState(true);
     const messagesEndRef = useRef(null);
     const inputRef = useRef(null);
+    const resolvedModelRef = useRef(null);
 
     const geminiApiKey = import.meta.env.VITE_GEMINI_API_KEY;
 
@@ -51,6 +67,50 @@ const Chatbot = () => {
         }
     }, [isOpen]);
 
+    const callGeminiModel = async (modelId, contents) => {
+        const response = await fetch(
+            `https://generativelanguage.googleapis.com/v1beta/models/${modelId}:generateContent?key=${geminiApiKey}`,
+            {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    system_instruction: {
+                        parts: [{ text: SYSTEM_PROMPT }]
+                    },
+                    contents,
+                    generationConfig: {
+                        temperature: 0.7,
+                        maxOutputTokens: 500,
+                    }
+                })
+            }
+        );
+
+        if (!response.ok) {
+            const err = new Error(`API error: ${response.status}`);
+            err.status = response.status;
+            throw err;
+        }
+
+        const data = await response.json();
+        return data.candidates?.[0]?.content?.parts?.[0]?.text || null;
+    };
+
+    const discoverAvailableFlashModel = async () => {
+        const res = await fetch(
+            `https://generativelanguage.googleapis.com/v1beta/models?key=${geminiApiKey}`
+        );
+        if (!res.ok) return null;
+        const data = await res.json();
+        const models = (data.models || []).filter((m) =>
+            m.supportedGenerationMethods?.includes('generateContent')
+        );
+        const preferred =
+            models.find((m) => m.name?.includes('flash') && !m.name?.includes('thinking')) ||
+            models.find((m) => m.name?.includes('gemini'));
+        return preferred ? preferred.name.replace(/^models\//, '') : null;
+    };
+
     const sendMessage = async (text) => {
         const userMessage = text || input.trim();
         if (!userMessage || loading) return;
@@ -65,66 +125,74 @@ const Chatbot = () => {
         setLoading(true);
 
         try {
-            if (!geminiApiKey) {
-                // Fallback response if no API key
-                setTimeout(() => {
-                    setMessages(prev => [...prev, {
-                        role: 'assistant',
-                        content: "⚠️ Gemini API key not configured. Please add `VITE_GEMINI_API_KEY` to your frontend `.env` file to enable AI responses.\n\nFor now, here are some quick tips:\n- Browse machines at `/machines`\n- Book a tractor for ploughing or harvesting\n- Contact support for further assistance.",
-                        timestamp: new Date()
-                    }]);
-                    setLoading(false);
-                }, 800);
+            if (!isValidApiKey(geminiApiKey)) {
+                const reply = getAgriBotFallbackReply(userMessage);
+                setMessages(prev => [...prev, {
+                    role: 'assistant',
+                    content: reply,
+                    timestamp: new Date()
+                }]);
                 return;
             }
 
-            // Build conversation history for context
+            // Build conversation history starting from the first user turn
             const history = messages
+                .slice(1)
                 .filter(m => m.role !== 'system')
-                .slice(-8) // Last 8 messages for context
+                .slice(-8)
                 .map(m => ({
                     role: m.role === 'assistant' ? 'model' : 'user',
                     parts: [{ text: m.content }]
                 }));
 
-            const response = await fetch(
-                `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent?key=${geminiApiKey}`,
-                {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({
-                        system_instruction: {
-                            parts: [{ text: SYSTEM_PROMPT }]
-                        },
-                        contents: [
-                            ...history,
-                            { role: 'user', parts: [{ text: userMessage }] }
-                        ],
-                        generationConfig: {
-                            temperature: 0.7,
-                            maxOutputTokens: 500,
-                        }
-                    })
-                }
-            );
+            const contents = [
+                ...history,
+                { role: 'user', parts: [{ text: userMessage }] }
+            ];
 
-            if (!response.ok) {
-                throw new Error(`API error: ${response.status}`);
+            const modelsToTry = resolvedModelRef.current
+                ? [resolvedModelRef.current, ...CANDIDATE_MODELS.filter(m => m !== resolvedModelRef.current)]
+                : CANDIDATE_MODELS;
+
+            let reply = null;
+            let sawNotFound = false;
+
+            for (const modelId of modelsToTry) {
+                try {
+                    reply = await callGeminiModel(modelId, contents);
+                    if (reply) {
+                        resolvedModelRef.current = modelId;
+                        break;
+                    }
+                } catch (err) {
+                    if (err.status === 404) {
+                        sawNotFound = true;
+                        continue;
+                    }
+                    throw err;
+                }
             }
 
-            const data = await response.json();
-            const reply = data.candidates?.[0]?.content?.parts?.[0]?.text || 'Sorry, I could not generate a response. Please try again.';
+            if (!reply && sawNotFound) {
+                const discoveredModel = await discoverAvailableFlashModel();
+                if (discoveredModel) {
+                    reply = await callGeminiModel(discoveredModel, contents);
+                    if (reply) {
+                        resolvedModelRef.current = discoveredModel;
+                    }
+                }
+            }
 
             setMessages(prev => [...prev, {
                 role: 'assistant',
-                content: reply,
+                content: reply || getAgriBotFallbackReply(userMessage),
                 timestamp: new Date()
             }]);
         } catch (error) {
-            console.error('Gemini API error:', error);
+            console.warn('AgriBot Gemini unavailable, using local assistant:', error.message);
             setMessages(prev => [...prev, {
                 role: 'assistant',
-                content: "I'm having trouble connecting right now. Please try again in a moment, or browse our machine listings directly at `/machines`.",
+                content: getAgriBotFallbackReply(userMessage),
                 timestamp: new Date()
             }]);
         } finally {
