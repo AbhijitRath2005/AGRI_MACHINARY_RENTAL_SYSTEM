@@ -136,17 +136,35 @@ const MachineDetail = () => {
             <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
                 <div className="grid grid-cols-1 lg:grid-cols-2 gap-8">
                     <div>
-                        <img src={machine.imageUrl} alt={machine.name} className="w-full h-96 object-cover rounded-xl shadow-lg" />
+                        <img
+                            src={machine.imageUrl}
+                            alt={machine.name}
+                            onError={(e) => {
+                                e.currentTarget.onerror = null;
+                                e.currentTarget.src =
+                                    'data:image/svg+xml;utf8,' +
+                                    encodeURIComponent(
+                                        '<svg xmlns="http://www.w3.org/2000/svg" width="800" height="450" viewBox="0 0 800 450"><rect width="800" height="450" fill="#ecfdf5"/><text x="50%" y="50%" dominant-baseline="middle" text-anchor="middle" fill="#15803d" font-family="sans-serif" font-size="28" font-weight="bold">AgriRental Machinery</text></svg>'
+                                    );
+                            }}
+                            className="w-full h-96 object-cover rounded-xl shadow-lg bg-gray-100"
+                        />
                         <div className="mt-6 card p-6">
                             <h3 className="text-lg font-semibold mb-4">Specifications</h3>
                             <div className="grid grid-cols-2 gap-4 text-sm">
-                                <div><span className="text-gray-600">Brand:</span> <span className="font-medium">{machine.specifications?.brand}</span></div>
-                                <div><span className="text-gray-600">Model:</span> <span className="font-medium">{machine.specifications?.model}</span></div>
-                                <div><span className="text-gray-600">Year:</span> <span className="font-medium">{machine.specifications?.year}</span></div>
-                                <div><span className="text-gray-600">Condition:</span> <span className="font-medium">{machine.specifications?.condition}</span></div>
-                                <div><span className="text-gray-600">Fuel Type:</span> <span className="font-medium">{machine.specifications?.fuelType}</span></div>
+                                <div><span className="text-gray-600">Brand:</span> <span className="font-medium">{machine.specifications?.brand || 'N/A'}</span></div>
+                                <div><span className="text-gray-600">Model:</span> <span className="font-medium">{machine.specifications?.model || 'N/A'}</span></div>
+                                <div><span className="text-gray-600">Year:</span> <span className="font-medium">{machine.specifications?.year || 'N/A'}</span></div>
+                                <div><span className="text-gray-600">Condition:</span> <span className="font-medium">{machine.specifications?.condition || 'Good'}</span></div>
+                                <div><span className="text-gray-600">Fuel Type:</span> <span className="font-medium">{machine.specifications?.fuelType || 'N/A'}</span></div>
                                 {machine.specifications?.horsepower && (
                                     <div><span className="text-gray-600">Power:</span> <span className="font-medium">{machine.specifications.horsepower}</span></div>
+                                )}
+                                {machine.ownerId?.name && (
+                                    <div><span className="text-gray-600">Owner:</span> <span className="font-medium">{machine.ownerId.name}</span></div>
+                                )}
+                                {machine.ownerId?.phone && (
+                                    <div><span className="text-gray-600">Owner Contact:</span> <span className="font-medium">{machine.ownerId.phone}</span></div>
                                 )}
                             </div>
                         </div>

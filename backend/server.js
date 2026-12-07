@@ -16,6 +16,7 @@ import bookingRoutes from './routes/booking.routes.js';
 import paymentRoutes from './routes/payment.routes.js';
 import maintenanceRoutes from './routes/maintenance.routes.js';
 import adminRoutes from './routes/admin.routes.js';
+import { ensureCatalogMachines } from './seeds/machineCatalog.js';
 
 // Load environment variables
 dotenv.config();
@@ -40,6 +41,7 @@ const connectDB = async () => {
   try {
     const conn = await mongoose.connect(process.env.MONGODB_URI);
     console.log(`✅ MongoDB Connected: ${conn.connection.host}`);
+    await ensureCatalogMachines();
   } catch (error) {
     console.error(`❌ Error: ${error.message}`);
     process.exit(1);

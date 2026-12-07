@@ -36,7 +36,14 @@ const MachineListing = () => {
 
     return (
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
-            <h1 className="text-3xl font-bold mb-8">Browse Agricultural Machinery</h1>
+            <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between mb-8 gap-2">
+                <h1 className="text-3xl font-bold">Browse Agricultural Machinery</h1>
+                {!loading && (
+                    <span className="text-sm text-gray-600 font-medium">
+                        Showing {machines.length} {machines.length === 1 ? 'machine' : 'machines'}
+                    </span>
+                )}
+            </div>
 
             <MachineFilter filters={filters} setFilters={setFilters} onApply={fetchMachines} />
 
